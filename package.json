@@ -1,0 +1,34 @@
+{
+  "name": "indian-stock-tracker-extension",
+  "version": "1.0.0",
+  "description": "Manifest V3 browser extension for live NSE/BSE stocks, NIFTY 50 & SENSEX indices, candlestick charts, IPO GMP, city-specific Gold & Silver rates, and live SIP mutual funds.",
+  "main": "src/background/service-worker.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "check": "node scripts/check.js",
+    "test": "node --test tests/*.test.js",
+    "test:offline": "node --test tests/bullion-service.test.js tests/cache.test.js tests/formatting.test.js tests/groww-provider.test.js tests/ipo-service.test.js tests/live-india-provider.test.js tests/market-hours.test.js tests/nse-provider.test.js tests/provider-normalization.test.js tests/search-resolution.test.js tests/sip-service.test.js",
+    "test:live": "node --test tests/live-market-data.test.js",
+    "dev": "node scripts/dev-server.js",
+    "generate-icons": "node scripts/generate-icons.js"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "nse",
+    "bse",
+    "nifty50",
+    "sensex",
+    "indian-stocks",
+    "ipo-gmp",
+    "bullion",
+    "gold-silver-rates",
+    "mutual-funds",
+    "sip-calculator"
+  ],
+  "author": "Indian Stock Tracker",
+  "license": "MIT"
+}

@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Extension build artifacts & signing keys (never commit private keys)
+dist/
+build/
+out/
+release/
+*.zip
+*.crx
+*.xpi
+*.nex
+*.pem
+*.key
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Logs, caches & test reports
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+coverage/
+.nyc_output/
+.npm/
+.eslintcache
+.cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Temporary files
+tmp/
+*.tmp
