@@ -29,7 +29,8 @@ export class SipViewComponent {
   constructor(container) {
     this.container = container;
     this.funds = [];
-    this.loading = true;
+    this.loading = false;
+    this.hasLoaded = false;
     this.error = "";
     this.activeTab = "explore"; // 'explore' | 'calc'
     this.showMoreFilters = false;
@@ -114,6 +115,7 @@ export class SipViewComponent {
 
     try {
       this.funds = await sipService.getSipFunds({ forceRefresh });
+      this.hasLoaded = true;
       this.error = "";
     } catch (err) {
       this.error = err.message || "Failed to fetch live SIP mutual funds.";
@@ -257,15 +259,6 @@ export class SipViewComponent {
   }
 
   renderExploreView() {
-    if (this.loading && this.funds.length === 0) {
-      return `
-        <div class="sip-empty">
-          <div class="sip-spinner"></div>
-          <span>Fetching live SIP mutual funds from Groww...</span>
-        </div>
-      `;
-    }
-
     if (this.error && this.funds.length === 0) {
       return `
         <div class="sip-error-card">
@@ -273,6 +266,15 @@ export class SipViewComponent {
           <div class="sip-error-title">Error Loading SIP Data</div>
           <div class="sip-error-detail">${this.escapeHtml(this.error)}</div>
           <button type="button" class="primary-btn sip-retry-btn">↻ Try Again</button>
+        </div>
+      `;
+    }
+
+    if ((this.loading || !this.hasLoaded) && this.funds.length === 0) {
+      return `
+        <div class="sip-empty">
+          <div class="sip-spinner"></div>
+          <span>Fetching live SIP mutual funds from Groww...</span>
         </div>
       `;
     }
@@ -1132,6 +1134,9 @@ export class SipViewComponent {
           this.activeTab = next;
           saveSipSettings({ activeTab: next });
           this.render();
+          if (next === "explore" && !this.hasLoaded && !this.loading) {
+            this.load();
+          }
         }
       });
     });

@@ -102,24 +102,6 @@ export class BullionViewComponent {
   }
 
   render() {
-    if (this.loading && !this.rates) {
-      this.container.innerHTML = `
-        <div class="bullion-panel">
-          <div class="bullion-header">
-            <div class="bullion-title-row">
-              <span class="bullion-icon">🪙</span>
-              <h2 class="bullion-title">Gold & Silver Rates</h2>
-            </div>
-            <p class="bullion-subtitle">Fetching live rates for ${this.escapeHtml(this.city)}...</p>
-          </div>
-          <div class="bullion-empty">
-            <div class="bullion-spinner"></div>
-            <span>Fetching live 24K, 22K Gold & Silver rates (${this.escapeHtml(this.city)})...</span>
-          </div>
-        </div>`;
-      return;
-    }
-
     if (this.error) {
       this.container.innerHTML = `
         <div class="bullion-panel">
@@ -154,6 +136,24 @@ export class BullionViewComponent {
           </div>
         </div>`;
       this.attachErrorListeners();
+      return;
+    }
+
+    if (!this.rates) {
+      this.container.innerHTML = `
+        <div class="bullion-panel">
+          <div class="bullion-header">
+            <div class="bullion-title-row">
+              <span class="bullion-icon">🪙</span>
+              <h2 class="bullion-title">Gold & Silver Rates</h2>
+            </div>
+            <p class="bullion-subtitle">Fetching live rates for ${this.escapeHtml(this.city)}...</p>
+          </div>
+          <div class="bullion-empty">
+            <div class="bullion-spinner"></div>
+            <span>Fetching live 24K, 22K Gold & Silver rates (${this.escapeHtml(this.city)})...</span>
+          </div>
+        </div>`;
       return;
     }
 

@@ -98,10 +98,10 @@ export class IpoViewComponent {
         ? this.ipos.length
         : this.ipos.filter((ipo) => ipo.status === value).length;
 
-    const listHtml = this.loading
-      ? '<div class="ipo-empty">Loading live IPO data from IPO Premium...</div>'
-      : this.error
-        ? `<div class="ipo-empty ipo-error">${this.escapeHtml(this.error)}<button class="ipo-retry-btn">Retry</button></div>`
+    const listHtml = this.error
+      ? `<div class="ipo-empty ipo-error">${this.escapeHtml(this.error)}<button class="ipo-retry-btn">Retry</button></div>`
+      : this.loading || !this.hasLoaded
+        ? '<div class="ipo-empty">Loading live IPO data from IPO Premium...</div>'
         : items.length
           ? items.map((ipo) => this.renderCard(ipo)).join("")
           : '<div class="ipo-empty">No IPOs match these filters.</div>';

@@ -198,7 +198,7 @@ class PopupController {
         await this.components.bullion.load();
       }
     } else if (targetTab === "sip" && this.components.sip) {
-      if (this.components.sip.funds.length === 0 && !this.components.sip.loading) {
+      if (!this.components.sip.hasLoaded && !this.components.sip.loading) {
         await this.components.sip.load();
       }
     } else if (targetTab === "settings" && this.components.settings) {
