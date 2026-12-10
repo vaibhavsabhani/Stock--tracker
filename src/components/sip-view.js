@@ -232,9 +232,9 @@ export class SipViewComponent {
             <div class="sip-title-row">
               <span class="sip-icon">💰</span>
               <h2 class="sip-title">SIP & Mutual Funds</h2>
-              <span class="sip-badge-live">LIVE · GROWW</span>
+              <span class="sip-badge-live">LIVE · NAV</span>
             </div>
-            <p class="sip-subtitle">All Live SIP Schemes · Groww Filters · NAV &amp; Growth Graphs</p>
+            <p class="sip-subtitle">Live SIP Mutual Funds · Smart Filters · NAV &amp; Growth Graphs</p>
           </div>
           <button type="button" class="sip-refresh-btn" title="Refresh live SIP data">↻ Refresh</button>
         </div>
@@ -274,7 +274,7 @@ export class SipViewComponent {
       return `
         <div class="sip-empty">
           <div class="sip-spinner"></div>
-          <span>Fetching live SIP mutual funds from Groww...</span>
+          <span>Fetching live SIP mutual funds...</span>
         </div>
       `;
     }

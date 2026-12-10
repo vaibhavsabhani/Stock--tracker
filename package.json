@@ -1,6 +1,6 @@
 {
   "name": "indian-stock-tracker-extension",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Manifest V3 browser extension for live NSE/BSE stocks, NIFTY 50 & SENSEX indices, candlestick charts, IPO GMP, city-specific Gold & Silver rates, and live SIP mutual funds.",
   "main": "src/background/service-worker.js",
   "type": "module",

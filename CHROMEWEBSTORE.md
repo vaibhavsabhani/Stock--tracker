@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Indian Stock Tracker
 
-Single source of truth for Chrome Web Store publishing metadata, permissions justifications, and privacy disclosures.
+Single source of truth for Chrome Web Store publishing metadata, permissions justifications, and privacy disclosures (compliant with Chrome Web Store Metadata / Keyword Spam policies).
 
 ---
 
@@ -8,22 +8,35 @@ Single source of truth for Chrome Web Store publishing metadata, permissions jus
 
 - **Extension Name** (max 45 chars): `Indian Stock Tracker - Live NSE/BSE Prices`
 - **Short Name**: `Stock Tracker`
-- **Short Description / Summary** (max 132 chars):
-  `Live NSE/BSE stocks, NIFTY 50 & SENSEX, candlestick charts, IPO GMP, city Gold/Silver rates, and live SIP mutual funds.`
-- **Detailed Description**:
-  Track real-time Indian financial markets directly from Chrome — in a compact terminal popup, a draggable floating ticker, or a full-page browser dashboard.
+- **Category**: `Tools` *(under **Productivity**)*
+- **Language**: `English`
+- **Summary** (max 132 chars):
+  `Track live Indian stock prices, interactive candlestick charts, IPO schedules, bullion rates, and SIP mutual funds in Chrome.`
+- **Detailed Description** *(Keyword-Spam Safe — no third-party brand lists or ticker lists)*:
+```text
+Indian Stock Tracker helps you monitor Indian equity markets, benchmark indices, IPO calendars, bullion prices, and mutual fund SIP data directly in Chrome—available as a compact toolbar popup, an optional floating ticker on web pages, or a full-page dashboard.
 
-  Key Features:
-  - **Live NSE & BSE Equities + Benchmark Strip**: Real-time stock prices, NIFTY 50, SENSEX, OHLV stats, volume, and 52-week ranges with configurable auto-refresh (down to 0.5s).
-  - **Interactive Line & Candlestick Charts**: Switch between Line and OHLC Candlestick views across 1D, 1W, 1M, 1Y, and All-Time with zoom, pan, and hover tooltips.
-  - **IST Market Hours & Live Status Dot**: Tracks Pre-market, Regular Trading, Post-market, weekends, and dynamically synced NSE trading holidays with green/amber/red toolbar dots.
-  - **IPO Calendar & Live GMP**: Monitor Open, Upcoming, and Closed IPOs with price bands, listing gains, and live NSE category-wise subscription data.
-  - **Live Bullion Rates**: Check 24K/22K/18K Gold and 999 Silver across live Indian cities with 3% GST toggle and custom weight breakdown.
-  - **Live SIP & Mutual Funds**: Filter SIP mutual funds, view NAV history graphs (1M–All), inspect scheme details, and model SIP/Lumpsum growth with interactive charts.
-  - **Maximize & Floating Mode**: Expand into a multi-column website dashboard or pin a compact floating stock pill onto any page.
+What You Can Do:
+• Stock Quotes & Market Indices: View current prices, day high/low, open, previous close, trading volume, and 52-week ranges with configurable auto-refresh intervals. Pin NIFTY 50 and SENSEX cards at the top of the Tracker tab.
+• Interactive Price Charts: Switch between Line and OHLC Candlestick charts across 1D, 1W, 1M, 1Y, and All-Time timeframes with zoom controls, drag-to-pan, and hover tooltips.
+• IST Trading Hours Indicator: Displays current Indian Standard Time (Asia/Kolkata) market session status (Pre-Market, Open, Post-Market, Weekend, and Holiday) along with a color-coded status dot on the extension toolbar icon.
+• Personal Watchlist & Search: Search for stocks by company name or symbol and save your favorites to a local watchlist for quick tracking.
+• IPO Calendar & Subscription View: Browse open, upcoming, and closed IPOs with issue dates, price bands, estimated premiums, and category subscription breakdowns.
+• City Bullion Rates: Check current 24K Gold, 22K Gold, and Silver prices across Indian cities with weight breakdowns, optional GST calculation, and a custom weight calculator.
+• Mutual Funds & SIP Calculator: Filter mutual funds supporting monthly SIPs, inspect NAV history charts, compare fund performance, and estimate future SIP or lumpsum projections.
+• Full-Page & Floating Views: Open the full-screen multi-column dashboard for wider charts, or toggle the optional floating widget to keep a compact, draggable price card visible while browsing.
+• Flexible Data Sources: Works immediately out of the box without configuration, and allows switching data providers or entering custom API credentials inside Settings if desired.
 
-- **Category**: Finance / Productivity
-- **Language**: English
+Privacy & Data Handling:
+All watchlists, recent searches, preferences, and floating ticker positions are stored locally in your browser via Chrome storage. No personal information or browsing history is collected or transmitted.
+```
+
+---
+
+## Single Purpose Description
+```text
+Provides a single-purpose Indian financial market viewer enabling users to check equity quotes, index levels, price charts, IPO schedules, bullion rates, and SIP mutual fund projections from the extension popup, full-page tab, or an optional floating ticker.
+```
 
 ---
 
@@ -31,19 +44,15 @@ Single source of truth for Chrome Web Store publishing metadata, permissions jus
 
 | Permission / Host | Justification for Chrome Web Store Reviewers |
 | :--- | :--- |
-| `storage` | Stores user watchlists, recent searches, preferences, synced holiday calendar cache, and floating widget state locally in `chrome.storage.local`. |
-| `alarms` | Schedules 1-minute market session checks to update the toolbar status icon (green/amber/red dot) and sync NSE holiday calendars. |
-| `activeTab`, `scripting` | Injects `src/content/floating-widget.js` on demand when the user clicks **Float** on a tab opened prior to installation/reload. |
-| Content Script (`http://*/*`, `https://*/*`) | Displays the optional draggable stock ticker only when explicitly toggled ON (`enabled: true`). Reads no website content or DOM data. |
-| `https://groww.in/*`, `https://api.groww.in/*` | Fetches live NSE/BSE quotes, indices, charts, live city bullion rates, and SIP mutual fund details/NAV history. |
-| `https://www.nseindia.com/*` | Fetches live NSE equity quotes (optional NSE Direct mode), live IPO subscription bids, and trading holiday master schedules. |
-| `https://www.ipopremium.in/*`, `https://assets.ipopremium.in/*` | Fetches IPO calendar listings, GMP estimates, and IPO company logos. |
-| `https://query1.finance.yahoo.com/*`, `https://query2.finance.yahoo.com/*`, `https://www.alphavantage.co/*`, `https://api.twelvedata.com/*` | Optional user-selectable stock data providers in Settings. |
+| `storage` | Used exclusively with chrome.storage.local to persist the user's watchlist, recent searches, preferences, optional API keys, cached market holiday calendar, and floating widget state locally on the device. |
+| `alarms` | Used solely to schedule 1-minute background checks that update the toolbar icon market-status dot (open/pre-market/closed) and refresh the trading holiday calendar once per day. |
+| `activeTab` | Used only when the user clicks the Float button in the popup to check and reach the currently active tab for displaying the optional floating price widget. |
+| `scripting` | Used together with activeTab when the user activates the floating ticker on a pre-existing tab that does not yet have the widget script loaded. |
+| Host Permissions & Content Script | API host permissions let the extension retrieve live public equity quotes, charts, IPO schedules, bullion rates, and mutual fund NAV data without CORS blocks. The optional content script (`http://*/*`, `https://*/*`) runs strictly to display the user-toggled Shadow-DOM floating ticker across tabs and never reads or transmits webpage content. |
 
 ---
 
-## Privacy & Data Use Disclosure
+## Privacy Policy & Data Use Disclosure
 
-- **Single Purpose**: Provide live Indian stock market, IPO, bullion, and mutual fund (SIP) tracking tools for retail investors.
-- **No Data Collection or Tracking**: No personal information, analytics, browsing history, or telemetry leaves the user's browser.
-- **Local-Only Persistence**: All watchlists, filters, optional API keys, and widget positions remain strictly on-device in `chrome.storage.local`.
+- **Privacy Policy URL**: `https://github.com/vaibhavsabhani/Stock--tracker/blob/main/PRIVACY.md`
+- **Data Collection**: This extension does NOT collect, transmit, or sell any personally identifiable information, financial credentials, browsing history, or analytics.
