@@ -1,0 +1,45 @@
+name: CI Build & Validate
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate_and_package:
+    name: Validate, Offline Tests & Build ZIP
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
+        with:
+          node-version: '22'
+
+      - name: Validate manifest, assets & JS syntax
+        run: npm run check
+
+      - name: Run offline unit tests
+        run: npm run test:offline
+
+      - name: Build and verify clean extension ZIP
+        id: pkg
+        run: npm run build:zip
+
+      - name: Upload CI extension ZIP artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-extension-zip-v${{ steps.pkg.outputs.version }}
+          path: ${{ steps.pkg.outputs.zip_path }}
+          if-no-files-found: error
+          retention-days: 30

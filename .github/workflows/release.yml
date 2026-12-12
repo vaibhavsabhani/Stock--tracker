@@ -1,0 +1,324 @@
+name: Chrome Web Store Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: Version bump strategy (patch | minor | major)
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+      expected_sha:
+        description: Optional 40-char commit SHA (passed by CLI; leave empty in GitHub browser UI)
+        required: false
+        type: string
+        default: ''
+      recovery_run_id:
+        description: Optional failed workflow run ID to safely recover/retry using its preserved artifacts
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: chrome-web-store-production-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify_branch_and_commit:
+    name: Authorize Branch & Pin Exact Commit
+    runs-on: ubuntu-latest
+    outputs:
+      verified_sha: ${{ steps.verify.outputs.verified_sha }}
+      source_branch: ${{ steps.verify.outputs.source_branch }}
+      dispatch_mode: ${{ steps.verify.outputs.dispatch_mode }}
+      recovery_run_id: ${{ steps.verify.outputs.recovery_run_id }}
+
+    steps:
+      - name: Checkout exact dispatched commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Verify branch authorization and commit SHA
+        id: verify
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          ACTUAL_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+          ALLOWED_BRANCHES: ${{ vars.CWS_ALLOWED_BRANCHES }}
+        run: |
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "$HEAD_SHA" != "$ACTUAL_SHA" ]; then
+            echo "ERROR: Checked-out HEAD ($HEAD_SHA) does not match dispatched commit ($ACTUAL_SHA)." >&2
+            exit 1
+          fi
+          node --input-type=module -e "
+            import fs from 'fs';
+            import { parseAllowedBranches, resolveWorkflowDispatchTarget } from './scripts/git-context.js';
+            const allowed = parseAllowedBranches(process.env.ALLOWED_BRANCHES);
+            const resolved = resolveWorkflowDispatchTarget({
+              branch: process.env.BRANCH_NAME,
+              actualSha: process.env.ACTUAL_SHA,
+              expectedSha: process.env.EXPECTED_SHA,
+              recoveryRunId: process.env.RECOVERY_RUN_ID,
+              allowedBranches: allowed,
+            });
+            console.log('Verified ' + resolved.mode + ' dispatch on \"' + resolved.branch + '\" pinned to commit ' + resolved.verifiedSha);
+            const lines = [
+              'verified_sha=' + resolved.verifiedSha,
+              'source_branch=' + resolved.branch,
+              'dispatch_mode=' + resolved.mode,
+              'recovery_run_id=' + resolved.recoveryRunId,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
+          "
+
+  prepare_and_package:
+    name: Calculate Version, Test & Preserve Package
+    needs: verify_branch_and_commit
+    if: needs.verify_branch_and_commit.outputs.recovery_run_id == ''
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      next_version: ${{ steps.version.outputs.next_version }}
+      zip_name: ${{ steps.pkg.outputs.zip_name }}
+      zip_sha256: ${{ steps.pkg.outputs.zip_sha256 }}
+
+    steps:
+      - name: Guard against unsafe full-run version recalculation
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "ERROR: Unsafe rerun blocked in prepare_and_package (attempt=$RUN_ATTEMPT). To avoid recalculating a new version after a partial release, dispatch release.yml with recovery_run_id=$RUN_ID (or use Re-run failed jobs only when publish_to_chrome_web_store failed)." >&2
+            exit 1
+          fi
+
+      - name: Checkout verified commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+
+      - name: Verify pinned HEAD matches verified commit
+        env:
+          VERIFIED_SHA: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+        run: |
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "$HEAD_SHA" != "$VERIFIED_SHA" ]; then
+            echo "ERROR: Pinned commit mismatch ($HEAD_SHA != $VERIFIED_SHA)" >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
+        with:
+          node-version: '22'
+
+      - name: Verify required Chrome Web Store secrets
+        env:
+          CWS_WIF_PROVIDER: ${{ secrets.CWS_WIF_PROVIDER }}
+          CWS_SERVICE_ACCOUNT_EMAIL: ${{ secrets.CWS_SERVICE_ACCOUNT_EMAIL }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+        run: |
+          for key in CWS_WIF_PROVIDER CWS_SERVICE_ACCOUNT_EMAIL CWS_PUBLISHER_ID CWS_ITEM_ID; do
+            if [ -z "${!key}" ]; then
+              echo "ERROR: Missing required GitHub Secret: $key (see docs/DEPLOYMENT.md)" >&2
+              exit 1
+            fi
+          done
+
+      - name: Authenticate via WIF (Read-Only for version calculation)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.CWS_WIF_PROVIDER }}
+          service_account: ${{ secrets.CWS_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore.readonly
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Fetch Chrome Web Store status & calculate temporary workspace version
+        id: version
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          SOURCE_BRANCH: ${{ needs.verify_branch_and_commit.outputs.source_branch }}
+          COMMIT_SHA: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+        run: node scripts/cws-client.js prepare
+
+      - name: Validate versioned manifest, assets & JS syntax
+        run: npm run check
+
+      - name: Run offline unit tests
+        run: npm run test:offline
+
+      - name: Build and verify production extension ZIP
+        id: pkg
+        run: npm run build:zip
+
+      - name: Initialize pre-upload release metadata
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          SOURCE_BRANCH: ${{ needs.verify_branch_and_commit.outputs.source_branch }}
+          COMMIT_SHA: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+          CURRENT_CWS_VERSION: ${{ steps.version.outputs.current_cws_version }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node scripts/cws-client.js init-metadata "${{ steps.pkg.outputs.zip_path }}"
+
+      - name: Preserve verified ZIP & metadata artifact BEFORE any remote upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cws-release-package-${{ github.run_id }}
+          path: |
+            dist/*.zip
+            dist/release-metadata.json
+          if-no-files-found: error
+          retention-days: 90
+
+  publish_to_chrome_web_store:
+    name: Reconcile State, Upload & Submit (CWS V2)
+    needs: [verify_branch_and_commit, prepare_and_package]
+    if: ${{ !cancelled() && needs.verify_branch_and_commit.result == 'success' && (needs.prepare_and_package.result == 'success' || (needs.verify_branch_and_commit.outputs.recovery_run_id != '' && needs.prepare_and_package.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+
+      - name: Verify pinned HEAD matches verified commit
+        env:
+          VERIFIED_SHA: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+        run: |
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "$HEAD_SHA" != "$VERIFIED_SHA" ]; then
+            echo "ERROR: Pinned commit mismatch ($HEAD_SHA != $VERIFIED_SHA)" >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.0.2
+        with:
+          node-version: '22'
+
+      - name: Download preserved package from current run
+        if: needs.verify_branch_and_commit.outputs.recovery_run_id == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cws-release-package-${{ github.run_id }}
+          path: dist
+
+      - name: Download prior outcome metadata if re-running failed publish job
+        if: needs.verify_branch_and_commit.outputs.recovery_run_id == '' && github.run_attempt != '1'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cws-release-outcome-${{ github.run_id }}
+          path: dist/outcome-override
+
+      - name: Download preserved package from target recovery_run_id
+        if: needs.verify_branch_and_commit.outputs.recovery_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cws-release-package-${{ needs.verify_branch_and_commit.outputs.recovery_run_id }}
+          run-id: ${{ needs.verify_branch_and_commit.outputs.recovery_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+
+      - name: Download recorded outcome metadata from target recovery_run_id
+        if: needs.verify_branch_and_commit.outputs.recovery_run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cws-release-outcome-${{ needs.verify_branch_and_commit.outputs.recovery_run_id }}
+          run-id: ${{ needs.verify_branch_and_commit.outputs.recovery_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dist/outcome-override
+
+      - name: Select latest verified release metadata
+        run: |
+          if [ -f dist/outcome-override/release-metadata.json ]; then
+            echo "Found prior outcome metadata; promoting into dist/release-metadata.json"
+            mv dist/outcome-override/release-metadata.json dist/release-metadata.json
+            rmdir dist/outcome-override 2>/dev/null || true
+          fi
+          ls -la dist/
+
+      - name: Verify required Chrome Web Store secrets
+        env:
+          CWS_WIF_PROVIDER: ${{ secrets.CWS_WIF_PROVIDER }}
+          CWS_SERVICE_ACCOUNT_EMAIL: ${{ secrets.CWS_SERVICE_ACCOUNT_EMAIL }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+        run: |
+          for key in CWS_WIF_PROVIDER CWS_SERVICE_ACCOUNT_EMAIL CWS_PUBLISHER_ID CWS_ITEM_ID; do
+            if [ -z "${!key}" ]; then
+              echo "ERROR: Missing required GitHub Secret: $key (see docs/DEPLOYMENT.md)" >&2
+              exit 1
+            fi
+          done
+
+      - name: Authenticate via WIF (Chrome Web Store Publish)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.CWS_WIF_PROVIDER }}
+          service_account: ${{ secrets.CWS_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Reconcile remote CWS state, upload & submit (DEFAULT_PUBLISH)
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+          COMMIT_SHA: ${{ needs.verify_branch_and_commit.outputs.verified_sha }}
+          WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
+          IS_RECOVERY: ${{ needs.verify_branch_and_commit.outputs.recovery_run_id != '' }}
+        run: node scripts/cws-client.js publish
+
+      - name: Persist final upload/publish outcome metadata artifact
+        if: always() && hashFiles('dist/release-metadata.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cws-release-outcome-${{ github.run_id }}
+          path: dist/release-metadata.json
+          overwrite: true
+          retention-days: 90
+
+      - name: Preserve recovery package snapshot if triggered via recovery_run_id
+        if: always() && needs.verify_branch_and_commit.outputs.recovery_run_id != '' && hashFiles('dist/*.zip') != '' && hashFiles('dist/release-metadata.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cws-release-package-${{ github.run_id }}
+          path: |
+            dist/*.zip
+            dist/release-metadata.json
+          if-no-files-found: ignore
+          retention-days: 90

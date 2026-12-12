@@ -9,8 +9,14 @@
   },
   "scripts": {
     "check": "node scripts/check.js",
+    "build:zip": "node scripts/build-zip.js",
+    "release:patch": "node scripts/release.js patch",
+    "release:minor": "node scripts/release.js minor",
+    "release:major": "node scripts/release.js major",
+    "release:check": "node scripts/release.js check",
+    "release:status": "node scripts/release.js status",
     "test": "node --test tests/*.test.js",
-    "test:offline": "node --test tests/bullion-service.test.js tests/cache.test.js tests/formatting.test.js tests/groww-provider.test.js tests/ipo-service.test.js tests/live-india-provider.test.js tests/market-hours.test.js tests/nse-provider.test.js tests/provider-normalization.test.js tests/search-resolution.test.js tests/sip-service.test.js",
+    "test:offline": "node --test tests/build-zip.test.js tests/bullion-service.test.js tests/cache.test.js tests/cws-client.test.js tests/formatting.test.js tests/git-context.test.js tests/groww-provider.test.js tests/ipo-service.test.js tests/live-india-provider.test.js tests/market-hours.test.js tests/nse-provider.test.js tests/provider-normalization.test.js tests/search-resolution.test.js tests/sip-service.test.js tests/version-manager.test.js",
     "test:live": "node --test tests/live-market-data.test.js",
     "dev": "node scripts/dev-server.js",
     "generate-icons": "node scripts/generate-icons.js"
