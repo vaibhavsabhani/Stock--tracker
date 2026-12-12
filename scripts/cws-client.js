@@ -77,10 +77,19 @@ function createApiError(message, details = {}) {
 }
 
 async function fetchWithTimeout(fetchImpl, url, init, timeoutMs, operationName) {
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const controller = new AbortController();
   const signal = init.signal
-    ? AbortSignal.any([init.signal, timeoutSignal])
-    : timeoutSignal;
+    ? AbortSignal.any([init.signal, controller.signal])
+    : controller.signal;
+
+  const timerId = setTimeout(() => {
+    controller.abort(
+      new DOMException(
+        `Chrome Web Store V2 ${operationName} timed out after ${timeoutMs}ms`,
+        'TimeoutError',
+      ),
+    );
+  }, timeoutMs);
 
   try {
     return await fetchImpl(url, { ...init, signal });
@@ -107,6 +116,8 @@ async function fetchWithTimeout(fetchImpl, url, init, timeoutMs, operationName) 
         isNetworkAmbiguous: operationName !== 'fetchStatus',
       },
     );
+  } finally {
+    clearTimeout(timerId);
   }
 }
 
@@ -400,6 +411,7 @@ export async function fetchStatus({
   accessToken,
   publisherId,
   itemId,
+  signal,
   fetchImpl = fetch,
   timeoutMs = DEFAULT_STATUS_TIMEOUT_MS,
   maxRetries = DEFAULT_STATUS_MAX_RETRIES,
@@ -421,6 +433,7 @@ export async function fetchStatus({
         url,
         {
           method: 'GET',
+          signal,
           headers: {
             Authorization: `Bearer ${accessToken}`,
             Accept: 'application/json',
@@ -511,6 +524,7 @@ export async function uploadPackage({
   publisherId,
   itemId,
   zipBuffer,
+  signal,
   fetchImpl = fetch,
   timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS,
   pollIntervalMs = 5_000,
@@ -532,6 +546,7 @@ export async function uploadPackage({
     url,
     {
       method: 'POST',
+      signal,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/zip',
@@ -598,6 +613,7 @@ export async function publishPackage({
   itemId,
   publishType = 'DEFAULT_PUBLISH',
   deployPercentage,
+  signal,
   fetchImpl = fetch,
   timeoutMs = DEFAULT_PUBLISH_TIMEOUT_MS,
 }) {
@@ -615,6 +631,7 @@ export async function publishPackage({
     url,
     {
       method: 'POST',
+      signal,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',

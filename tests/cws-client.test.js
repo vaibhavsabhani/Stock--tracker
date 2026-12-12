@@ -351,22 +351,70 @@ test('CWS Client - Applies AbortSignal HTTP timeouts, retries read-only GET safe
   );
   assert.strictEqual(forbiddenAttempts, 1);
 
-  // Timeout on publish must abort cleanly without retrying mutation
-  let publishAttempts = 0;
-  const slowFetch = (_url, init) => {
-    publishAttempts++;
+  // Abort-aware mock fetch that handles both pre-aborted signals and subsequent aborts cleanly,
+  // using a referenced fallback guard timer that is always cleared to keep Node 20/22/24 deterministic.
+  const createAbortAwareSlowFetch = (onCall) => (_url, init) => {
+    onCall();
+    const signal = init?.signal;
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+    }
+
     return new Promise((_resolve, reject) => {
-      init.signal.addEventListener('abort', () => reject(init.signal.reason || new DOMException('Timed out', 'TimeoutError')));
+      let fallbackTimer;
+      const cleanup = () => {
+        if (fallbackTimer !== undefined) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = undefined;
+        }
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(signal?.reason || new DOMException('Timed out', 'TimeoutError'));
+      };
+
+      signal?.addEventListener('abort', onAbort, { once: true });
+      fallbackTimer = setTimeout(() => {
+        cleanup();
+        reject(new Error('Expected AbortSignal to trigger before fallback timeout'));
+      }, 2_000);
     });
   };
 
+  // Pre-aborted signal on publish rejects deterministically without retrying mutation
+  let preAbortedAttempts = 0;
   await assert.rejects(
     () =>
       publishPackage({
         accessToken: 'tok-abc',
         publisherId: PUB_ID,
         itemId: ITEM_ID,
-        fetchImpl: slowFetch,
+        signal: AbortSignal.abort(new DOMException('Pre-aborted', 'AbortError')),
+        fetchImpl: createAbortAwareSlowFetch(() => {
+          preAbortedAttempts++;
+        }),
+        timeoutMs: 50,
+      }),
+    (err) => {
+      assert.strictEqual(err.isTimeout, true);
+      assert.strictEqual(err.isNetworkAmbiguous, true);
+      return /timed out/.test(err.message);
+    },
+  );
+  assert.strictEqual(preAbortedAttempts, 1);
+
+  // Subsequent timeout abort on publish aborts cleanly without retrying mutation
+  let publishAttempts = 0;
+  await assert.rejects(
+    () =>
+      publishPackage({
+        accessToken: 'tok-abc',
+        publisherId: PUB_ID,
+        itemId: ITEM_ID,
+        fetchImpl: createAbortAwareSlowFetch(() => {
+          publishAttempts++;
+        }),
         timeoutMs: 15,
       }),
     (err) => {
